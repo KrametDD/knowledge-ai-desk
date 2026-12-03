@@ -80,6 +80,8 @@
     llmStatusDot: document.getElementById("llmStatusDot"),
     btnResetDemo: document.getElementById("btnResetDemo"),
     settingsDrawer: document.getElementById("settingsDrawer"),
+    btnCloseSettings: document.getElementById("btnCloseSettings"),
+    btnDoneSettings: document.getElementById("btnDoneSettings"),
     btnPresetOffline: document.getElementById("btnPresetOffline"),
     btnPresetJan: document.getElementById("btnPresetJan"),
     btnPresetLmStudio: document.getElementById("btnPresetLmStudio"),
@@ -892,13 +894,21 @@
     els.llmStatusDot.classList.toggle("connected", mode !== "browser");
 
     els.activeModeBadge.classList.remove("badge-green", "badge-llm");
+    [els.btnPresetOffline, els.btnPresetJan, els.btnPresetLmStudio, els.btnPresetCloud]
+      .forEach(btn => btn?.classList.remove("active"));
+
     if (mode === "browser") {
       els.activeModeBadge.textContent = "По базе знаний";
       els.activeModeBadge.classList.add("badge-green");
+      els.btnPresetOffline.classList.add("active");
     } else if (mode === "backend") {
       els.activeModeBadge.textContent = "Python-сервер";
       els.activeModeBadge.classList.add("badge-llm");
     } else {
+      const urlVal = els.backendUrl.value;
+      if (urlVal.includes("1337")) els.btnPresetJan.classList.add("active");
+      else if (urlVal.includes("1234")) els.btnPresetLmStudio.classList.add("active");
+      else els.btnPresetCloud.classList.add("active");
       const m = els.llmModel.value.trim();
       els.activeModeBadge.textContent = m ? `Нейросеть: ${m}` : "Своя нейросеть";
       els.activeModeBadge.classList.add("badge-llm");
@@ -1015,7 +1025,15 @@
     els.presetSelect.addEventListener("change", () => applyPreset(els.presetSelect.value));
     els.btnResetDemo.addEventListener("click", () => applyPreset(els.presetSelect.value));
     els.btnClearChat.addEventListener("click", clearChatMessagesOnly);
-    els.btnToggleSettings.addEventListener("click", () => els.settingsDrawer.classList.toggle("hidden"));
+    els.btnToggleSettings.addEventListener("click", () => els.settingsDrawer.classList.remove("hidden"));
+    els.btnCloseSettings.addEventListener("click", () => els.settingsDrawer.classList.add("hidden"));
+    els.btnDoneSettings.addEventListener("click", () => {
+      saveLlmSettings();
+      els.settingsDrawer.classList.add("hidden");
+    });
+    els.settingsDrawer.addEventListener("click", e => {
+      if (e.target === els.settingsDrawer) els.settingsDrawer.classList.add("hidden");
+    });
     els.btnStartTour.addEventListener("click", () => goToTourStep(0));
     els.btnQuickTourInline.addEventListener("click", () => goToTourStep(0));
 
@@ -1032,6 +1050,10 @@
 
     window.addEventListener("resize", positionTourStep);
     document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !els.settingsDrawer.classList.contains("hidden")) {
+        els.settingsDrawer.classList.add("hidden");
+        return;
+      }
       if (state.tourStepIndex < 0) return;
       if (e.key === "Escape") closeTour();
       if (e.key === "ArrowRight") goToTourStep(state.tourStepIndex + 1);

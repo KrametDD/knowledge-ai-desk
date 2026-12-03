@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Knowledge Desk — Помощник поддержки по базе знаний</title>
-  <link rel="stylesheet" href="styles.css?v=20261203e" />
+  <link rel="stylesheet" href="styles.css?v=20261203f" />
 </head>
 <body>
   <div class="app-shell">
@@ -40,55 +40,62 @@
       </div>
     </header>
 
-    <section id="settingsDrawer" class="settings-drawer hidden">
-      <div class="settings-presets">
-        <span class="muted-small">Быстрый выбор:</span>
-        <button id="btnPresetOffline" class="chip chip-sm" type="button">Без нейросети (по базе)</button>
-        <button id="btnPresetJan" class="chip chip-sm" type="button">Мой Jan (:1337)</button>
-        <button id="btnPresetLmStudio" class="chip chip-sm" type="button">LM Studio (:1234)</button>
-        <button id="btnPresetCloud" class="chip chip-sm" type="button">Облачный API</button>
-      </div>
+    <div id="settingsDrawer" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-card settings-modal">
+        <div class="modal-header">
+          <h3 id="settingsModalTitle">Подключение нейросети</h3>
+          <button id="btnCloseSettings" class="btn-icon-close" type="button" aria-label="Закрыть">✕</button>
+        </div>
 
-      <div class="settings-grid">
-        <div>
-          <label class="field-label" for="engineMode">Режим работы</label>
-          <select id="engineMode">
-            <option value="browser">Автономно по базе (работает всегда без ключей)</option>
-            <option value="openai">Своя нейросеть (Jan / LM Studio / OpenAI API)</option>
-            <option value="backend">Мой Python-сервер (прокси для показа работодателю)</option>
-          </select>
+        <div class="settings-presets">
+          <button id="btnPresetOffline" class="chip chip-sm" type="button">По базе (без ИИ)</button>
+          <button id="btnPresetJan" class="chip chip-sm" type="button">Мой Jan (:1337)</button>
+          <button id="btnPresetLmStudio" class="chip chip-sm" type="button">LM Studio (:1234)</button>
+          <button id="btnPresetCloud" class="chip chip-sm" type="button">Облачный API</button>
         </div>
-        <div id="backendUrlWrap" class="hidden">
-          <label class="field-label" for="backendUrl">Адрес сервера / API</label>
-          <input id="backendUrl" type="text" value="http://localhost:1337/v1" placeholder="http://localhost:1337/v1 или https://..." />
-        </div>
-        <div id="llmFieldsWrap" class="hidden settings-llm-row">
-          <div>
-            <label class="field-label" for="llmModel">Модель</label>
-            <input id="llmModel" type="text" value="qwen3.5-9b" placeholder="qwen3.5-9b / gpt-4o-mini" />
-          </div>
-          <div>
-            <label class="field-label" for="llmApiKey">API ключ (для Jan/LM Studio не нужен)</label>
-            <input id="llmApiKey" type="password" placeholder="sk-... (остаётся в вашем браузере)" />
-          </div>
-        </div>
-      </div>
 
-      <div class="settings-footer">
+        <div class="settings-fields">
+          <div>
+            <label class="field-label" for="engineMode">Режим работы</label>
+            <select id="engineMode">
+              <option value="browser">Автономно по базе (работает всегда без ключей)</option>
+              <option value="openai">Своя нейросеть (Jan / LM Studio / OpenAI API)</option>
+              <option value="backend">Мой Python-сервер (прокси для работодателя)</option>
+            </select>
+          </div>
+          <div id="backendUrlWrap" class="hidden">
+            <label class="field-label" for="backendUrl">Адрес сервера / API</label>
+            <input id="backendUrl" type="text" value="http://localhost:1337/v1" placeholder="http://localhost:1337/v1 или https://..." />
+          </div>
+          <div id="llmFieldsWrap" class="hidden settings-llm-row">
+            <div>
+              <label class="field-label" for="llmModel">Модель</label>
+              <input id="llmModel" type="text" value="qwen3.5-9b" placeholder="qwen3.5-9b / gpt-4o-mini" />
+            </div>
+            <div>
+              <label class="field-label" for="llmApiKey">API ключ (для Jan не нужен)</label>
+              <input id="llmApiKey" type="password" placeholder="sk-..." />
+            </div>
+          </div>
+        </div>
+
         <label class="check-wrap">
           <input id="rememberLlmSettings" type="checkbox" checked />
           <span>Запомнить настройки в этом браузере</span>
         </label>
-        <div class="settings-actions">
-          <span id="llmTestStatus" class="muted-small"></span>
-          <button id="btnTestLlm" class="btn btn-sm btn-primary" type="button">Проверить связь</button>
+
+        <div id="llmTestStatus" class="muted-small"></div>
+
+        <p class="settings-note">
+          Для локальной модели (Jan / LM Studio) включите <strong>CORS</strong> в её настройках. Чтобы работодатель со своего ПК сразу видел вашу модель, запустите <code>python -m backend.main</code> и откройте ссылку с <code>?backend=URL</code>.
+        </p>
+
+        <div class="modal-footer">
+          <button id="btnTestLlm" class="btn btn-outline" type="button">Проверить связь</button>
+          <button id="btnDoneSettings" class="btn btn-primary" type="button">Готово</button>
         </div>
       </div>
-
-      <p class="settings-note">
-        Локальная модель (Jan / LM Studio) работает с этой вкладки, если в её настройках включён <strong>CORS</strong>. Чтобы работодатель со своего компьютера сразу видел вашу нейросеть без ввода ключей, запустите <code>python -m backend.main</code> со своими переменными окружения или откройте на него туннель и передайте ссылку <code>?backend=URL</code>.
-      </p>
-    </section>
+    </div>
 
     <main class="workspace">
       <!-- Left: Clean Knowledge Base Sidebar -->
@@ -246,6 +253,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261203e"></script>
+  <script src="app.js?v=20261203f"></script>
 </body>
 </html>

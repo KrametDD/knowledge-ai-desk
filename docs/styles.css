@@ -244,14 +244,16 @@ select:focus, input:focus, textarea:focus {
   background: #10b981;
 }
 
-/* Collapsible LLM Settings Drawer */
-.settings-drawer {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  padding: 14px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* LLM Settings Modal */
+.settings-modal {
+  max-width: 520px;
+  gap: 14px;
+  animation: modalPop 0.16s ease-out;
+}
+
+@keyframes modalPop {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .settings-presets {
@@ -261,9 +263,16 @@ select:focus, input:focus, textarea:focus {
   flex-wrap: wrap;
 }
 
-.settings-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+.chip.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.settings-fields {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
@@ -281,38 +290,36 @@ select:focus, input:focus, textarea:focus {
   margin-bottom: 4px;
 }
 
-.settings-drawer input, .settings-drawer select {
+.settings-modal input:not([type="checkbox"]),
+.settings-modal select {
   width: 100%;
-}
-
-.settings-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 
 .check-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
+  gap: 8px;
+  font-size: 13px;
   color: var(--text-soft);
   cursor: pointer;
 }
 
-.settings-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
+.check-wrap input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .settings-note {
   font-size: 12px;
   color: var(--muted);
   line-height: 1.45;
+  background: var(--surface);
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
 }
 
 .settings-note code {
