@@ -427,7 +427,7 @@
     const box = document.createElement("div");
     box.className = "chat-empty-state";
     const strong = document.createElement("strong");
-    strong.textContent = "Чат чист — выберите готовый вопрос сверху или напишите свой";
+    strong.textContent = "Чат чист — выберите пример снизу или напишите свой вопрос";
     const p = document.createElement("p");
     p.textContent = "Помощник проверит документы слева, покажет цитату-источник или честно позовёт человека, если ответа нет в базе.";
     box.append(strong, p);
