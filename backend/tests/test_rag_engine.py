@@ -1,0 +1,115 @@
+"""Unit and HTTP API tests runnable via both stdlib unittest and pytest."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import threading
+import unittest
+from urllib import request as url_request
+
+from backend.main import HAS_FASTAPI, create_app, make_stdlib_server
+from backend.rag_engine import (
+    KnowledgeBaseIndex,
+    answer_question,
+    load_presets_file,
+    verify_numbers_grounded,
+)
+from backend.service import DeskService
+
+PRESETS_PATH = Path(__file__).resolve().parents[2] / "docs" / "presets.json"
+
+
+class RagEngineTests(unittest.TestCase):
+    def setUp(self) -> None:
+        presets = load_presets_file(PRESETS_PATH)
+        school = next(p for p in presets if p["id"] == "school")
+        self.index = KnowledgeBaseIndex(school["sections"])
+
+    def test_refund_question_hits_refund_section(self) -> None:
+        res = answer_question(self.index, "Как вернуть деньги за курс, если передумал учиться?")
+        self.assertEqual(res["status"], "answered")
+        self.assertGreaterEqual(res["confidence"], 50)
+        self.assertEqual(res["citations"][0]["id"], "sch-4")
+        self.assertIn("14", res["answer"])
+
+    def test_password_reset_hits_access_section(self) -> None:
+        res = answer_question(self.index, "Забыл пароль и не приходит письмо для входа")
+        self.assertEqual(res["status"], "answered")
+        self.assertEqual(res["citations"][0]["id"], "sch-1")
+
+    def test_out_of_scope_question_escalates_without_hallucination(self) -> None:
+        res = answer_question(self.index, "Есть ли у вас очный кампус на Луне и оплата бартером?")
+        self.assertEqual(res["status"], "escalate")
+        self.assertTrue(res["grounding_verified"])
+
+    def test_number_grounding_verifier_catches_invented_figures(self) -> None:
+        sources = ["Возврат возможен в течение 14 дней с комиссией 3%."]
+        self.assertTrue(verify_numbers_grounded("Возврат за 14 дней, комиссия 3%.", sources))
+        self.assertFalse(verify_numbers_grounded("Возврат за 90 дней, комиссия 15%.", sources))
+
+    def test_custom_kb_switching_and_analytics_gaps(self) -> None:
+        service = DeskService(PRESETS_PATH)
+        switched = service.update_kb(preset_id="corp")
+        self.assertEqual(switched["active_preset_id"], "corp")
+
+        ok = service.ask("Как оформить отпуск или больничный?")
+        self.assertEqual(ok["status"], "answered")
+        self.assertEqual(ok["citations"][0]["id"], "corp-3")
+
+        gap = service.ask("Какой пароль от кофеварки в космосе?")
+        self.assertEqual(gap["status"], "escalate")
+
+        stats = service.analytics()
+        self.assertEqual(stats["total_questions"], 2)
+        self.assertEqual(stats["answered_count"], 1)
+        self.assertEqual(stats["escalated_count"], 1)
+        self.assertIn("Какой пароль от кофеварки в космосе?", stats["knowledge_gaps"])
+
+
+class HttpApiTests(unittest.TestCase):
+    def test_stdlib_http_endpoints_and_ui(self) -> None:
+        server = make_stdlib_server("127.0.0.1", 0)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with url_request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                health = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(health["status"], "ok")
+
+            req = url_request.Request(
+                f"http://127.0.0.1:{port}/api/ask",
+                data=json.dumps({"question": "Можно ли заморозить обучение?"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with url_request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(body["status"], "answered")
+                self.assertEqual(body["citations"][0]["id"], "sch-5")
+
+            with url_request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+                html = resp.read().decode("utf-8")
+                self.assertIn("Knowledge AI Desk", html)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    @unittest.skipUnless(HAS_FASTAPI, "FastAPI not installed in local environment")
+    def test_fastapi_testclient_flow(self) -> None:
+        from fastapi.testclient import TestClient
+
+        client = TestClient(create_app())
+        health = client.get("/api/health")
+        self.assertEqual(health.status_code, 200)
+
+        asked = client.post("/api/ask", json={"question": "Можно ли заморозить обучение?"})
+        self.assertEqual(asked.status_code, 200)
+        self.assertEqual(asked.json()["citations"][0]["id"], "sch-5")
+
+
+if __name__ == "__main__":
+    unittest.main()
