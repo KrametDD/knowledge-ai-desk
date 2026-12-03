@@ -518,37 +518,29 @@
         actionsRow.appendChild(pill);
       });
 
-      if (isAnswered) {
-        const handoff = document.createElement("button");
-        handoff.type = "button";
-        handoff.className = "link-btn";
-        handoff.textContent = "Позвать оператора";
-        handoff.addEventListener("click", () => {
-          handoff.textContent = "Передано оператору ✓";
-          handoff.disabled = true;
-        });
-        actionsRow.appendChild(handoff);
-      }
+      const handoff = document.createElement("button");
+      handoff.type = "button";
+      handoff.className = "link-btn";
+      handoff.textContent = "Позвать оператора";
+      handoff.addEventListener("click", () => {
+        handoff.textContent = "Передано оператору ✓";
+        handoff.disabled = true;
+      });
+      actionsRow.appendChild(handoff);
 
       wrap.appendChild(actionsRow);
       wrap.appendChild(excerptBox);
     } else if (!isAnswered) {
-      const trainBtn = document.createElement("button");
-      trainBtn.type = "button";
-      trainBtn.className = "btn btn-sm btn-primary";
-      trainBtn.textContent = "+ Добавить этот ответ в базу";
-      trainBtn.addEventListener("click", () => openArticleModal(askedQuestion));
-      actionsRow.appendChild(trainBtn);
+      const handoff = document.createElement("button");
+      handoff.type = "button";
+      handoff.className = "btn btn-sm btn-outline";
+      handoff.textContent = "Связаться с оператором";
+      handoff.addEventListener("click", () => {
+        handoff.textContent = "Передано оператору ✓";
+        handoff.disabled = true;
+      });
+      actionsRow.appendChild(handoff);
       wrap.appendChild(actionsRow);
-    }
-
-    if (!isAnswered && result.citations && result.citations.length) {
-      const trainBtn = document.createElement("button");
-      trainBtn.type = "button";
-      trainBtn.className = "btn btn-sm btn-primary";
-      trainBtn.textContent = "+ Добавить этот ответ в базу";
-      trainBtn.addEventListener("click", () => openArticleModal(askedQuestion));
-      actionsRow.appendChild(trainBtn);
     }
 
     els.chatMessages.appendChild(wrap);
@@ -760,8 +752,8 @@
       },
       {
         getElement: () => els.gapsBlock,
-        title: "4. Пробелы и обучение за 10 секунд",
-        desc: "Все вопросы без ответа собираются здесь. Нажмите «+ Добавить ответ», сохраните новое правило — и бот сразу начнёт отвечать.",
+        title: "4. Панель оператора: закрытие пробелов",
+        desc: "Эта колонка для сотрудника компании (клиент её не видит). Вопросы без ответа попадают сюда — нажмите «+ Добавить ответ», и бот выучит новое правило.",
         tryLabel: null
       }
     ];
