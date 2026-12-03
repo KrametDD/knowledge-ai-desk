@@ -3,81 +3,123 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Knowledge AI Desk — Умный помощник поддержки по базе знаний</title>
+  <title>Knowledge Desk — Помощник поддержки по базе знаний</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge">AI</div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+            <path d="M8 7h8"/>
+            <path d="M8 11h6"/>
+          </svg>
+        </div>
         <div>
-          <h1>Knowledge AI Desk</h1>
-          <p class="subtitle">Поддержка клиентов и сотрудников строго по базе знаний · без выдумок и галлюцинаций</p>
+          <h1>Knowledge Desk · Пульт поддержки</h1>
+          <p class="subtitle">Отвечает клиентам строго по вашим документам и подсказывает, чего не хватает в инструкциях</p>
         </div>
       </div>
 
       <div class="topbar-controls">
         <label class="select-wrap">
-          <span>База знаний:</span>
+          <span>Пример компании:</span>
           <select id="presetSelect" aria-label="Выбор базы знаний"></select>
         </label>
-        <button id="btnToggleSettings" class="btn btn-secondary" type="button">⚙ Настройки LLM / API</button>
-        <button id="btnResetDemo" class="btn btn-ghost" type="button">↻ Сброс</button>
+        <button id="btnStartTour" class="btn btn-secondary" type="button">? Как проверить (3 шага)</button>
+        <button id="btnToggleSettings" class="btn btn-secondary" type="button">⚙ Подключить нейросеть</button>
+        <button id="btnResetDemo" class="btn btn-ghost" type="button">↻ Сбросить</button>
       </div>
     </header>
+
+    <!-- Interactive 3-step Onboarding Guide -->
+    <section id="tourBar" class="tour-bar">
+      <div class="tour-header">
+        <div class="tour-title-wrap">
+          <span class="tour-pill">Быстрое знакомство · 20 секунд</span>
+          <strong id="tourHeadline">Пройдите 3 шага прямо сейчас, чтобы увидеть всю логику программы:</strong>
+        </div>
+        <button id="btnHideTour" class="btn-icon-sm" type="button" title="Скрыть обучение">Скрыть ✕</button>
+      </div>
+
+      <div class="tour-steps">
+        <button id="tourStep1" class="tour-step active" type="button">
+          <span class="step-num">1</span>
+          <span class="step-body">
+            <strong>Нажмите на вопрос про возврат</strong>
+            <small>Увидите ответ и точную цитату из регламента</small>
+          </span>
+        </button>
+        <button id="tourStep2" class="tour-step" type="button">
+          <span class="step-num">2</span>
+          <span class="step-body">
+            <strong>Нажмите на «кампус на Луне»</strong>
+            <small>Бот откажется выдумывать и запишет пробел</small>
+          </span>
+        </button>
+        <button id="tourStep3" class="tour-step" type="button">
+          <span class="step-num">3</span>
+          <span class="step-body">
+            <strong>Добавьте ответ справа (+ Добавить ответ)</strong>
+            <small>И сразу спросите про Луну снова — бот обучился</small>
+          </span>
+        </button>
+      </div>
+    </section>
 
     <section id="settingsDrawer" class="settings-drawer hidden">
       <div class="settings-grid">
         <div>
-          <label class="field-label" for="engineMode">Режим работы ответов</label>
+          <label class="field-label" for="engineMode">Как формируются ответы</label>
           <select id="engineMode">
-            <option value="browser">Встроенный строгий поиск по базе (0 ₽, работает в браузере)</option>
-            <option value="backend">Локальный Python FastAPI-сервер (http://127.0.0.1:8000)</option>
-            <option value="openai">Свой LLM API (LM Studio / Jan / OpenAI-совместимый)</option>
+            <option value="browser">Встроенный поиск по документам (бесплатно, работает сразу)</option>
+            <option value="backend">Через локальный Python-сервер (http://127.0.0.1:8000)</option>
+            <option value="openai">С подключением нейросети (LM Studio / Jan / облачный ключ)</option>
           </select>
         </div>
         <div id="backendUrlWrap" class="hidden">
-          <label class="field-label" for="backendUrl">Адрес сервера / LLM API</label>
+          <label class="field-label" for="backendUrl">Адрес сервера / модели</label>
           <input id="backendUrl" type="text" value="http://127.0.0.1:8000" placeholder="http://127.0.0.1:8000 или http://localhost:1234/v1" />
         </div>
         <div id="llmFieldsWrap" class="hidden settings-llm-row">
           <div>
-            <label class="field-label" for="llmModel">Модель</label>
+            <label class="field-label" for="llmModel">Название модели</label>
             <input id="llmModel" type="text" value="qwen3.5-9b" placeholder="qwen3.5-9b / gpt-4o-mini" />
           </div>
           <div>
-            <label class="field-label" for="llmApiKey">API ключ (необязательно для локальной LLM)</label>
-            <input id="llmApiKey" type="password" placeholder="sk-... (остаётся только в вашем браузере)" />
+            <label class="field-label" for="llmApiKey">Ключ API (не нужен для локальной модели)</label>
+            <input id="llmApiKey" type="password" placeholder="sk-... (никуда не сохраняется)" />
           </div>
         </div>
       </div>
       <p class="settings-note">
-        Встроенный режим работает сразу на GitHub Pages без серверов и ключей. При подключении локальной модели (LM Studio / Jan) или API все ответы автоматически сверяются с найденными разделами БЗ.
+        По умолчанию программа ищет ответы сама без подключения внешних нейросетей — поэтому работает мгновенно и без затрат. Если подключить нейросеть, все цифры в её ответе всё равно автоматически сверяются с вашими документами.
       </p>
     </section>
 
     <main class="workspace">
       <!-- Left: Knowledge Base -->
-      <aside class="panel panel-kb">
+      <aside id="panelKb" class="panel panel-kb">
         <div class="panel-header">
           <div>
-            <h2>База знаний</h2>
+            <h2>1. База правил компании</h2>
             <span id="kbMeta" class="muted-small">0 разделов</span>
           </div>
           <div class="kb-actions">
             <label class="btn btn-sm btn-secondary file-btn">
-              📄 Загрузить .txt/.md
+              Загрузить .txt/.md
               <input id="kbFileInput" type="file" accept=".txt,.md,.csv" hidden />
             </label>
-            <button id="btnAddArticle" class="btn btn-sm btn-primary" type="button">+ Статья</button>
+            <button id="btnAddArticle" class="btn btn-sm btn-primary" type="button">+ Добавить</button>
           </div>
         </div>
 
-        <input id="kbFilterInput" class="search-input" type="search" placeholder="Фильтр по статьям БЗ..." />
+        <input id="kbFilterInput" class="search-input" type="search" placeholder="Поиск по текстам инструкций..." />
 
         <div id="customKbBanner" class="custom-kb-box hidden">
-          <textarea id="customTextInput" rows="4" placeholder="Вставьте сюда любой регламент, FAQ или инструкцию (абзацы через пустую строку станут отдельными разделами)..."></textarea>
+          <textarea id="customTextInput" rows="4" placeholder="Вставьте сюда любой регламент, FAQ или инструкцию (разделяйте пункты пустой строкой)..."></textarea>
           <button id="btnApplyCustomText" class="btn btn-sm btn-primary" type="button">Загрузить текст в базу</button>
         </div>
 
@@ -85,17 +127,20 @@
       </aside>
 
       <!-- Center: Assistant Chat -->
-      <section class="panel panel-chat">
+      <section id="panelChat" class="panel panel-chat">
         <div class="panel-header">
           <div>
-            <h2>Диалог с ассистентом</h2>
-            <span id="activeModeBadge" class="badge badge-green">Строгий режим БЗ</span>
+            <h2>2. Проверка ответов клиентам</h2>
+            <span id="activeModeBadge" class="badge badge-green">Отвечает строго по документам</span>
           </div>
-          <span class="muted-small">Порог уверенности: ≥ 38%</span>
+          <span class="muted-small">Без фантазий и выдумок</span>
         </div>
 
-        <div class="sample-wrap">
-          <span class="muted-small">Быстрый тест в 1 клик:</span>
+        <div id="sampleWrap" class="sample-wrap">
+          <div class="sample-top-row">
+            <span class="muted-small">Нажмите на любой готовый вопрос для проверки:</span>
+            <span id="coachHint" class="coach-hint">👉 Нажмите на вопрос про возврат денег</span>
+          </div>
           <div id="sampleChips" class="sample-chips"></div>
         </div>
 
@@ -106,17 +151,17 @@
             id="questionInput"
             type="text"
             autocomplete="off"
-            placeholder="Задайте вопрос клиента или сотрудника (напр.: как вернуть деньги за курс?)..."
+            placeholder="Или напишите свой вопрос: например, «как вернуть деньги?»..."
           />
           <button id="btnAsk" class="btn btn-primary" type="submit">Спросить</button>
         </form>
       </section>
 
       <!-- Right: Analytics & Gaps -->
-      <aside class="panel panel-analytics">
+      <aside id="panelAnalytics" class="panel panel-analytics">
         <div class="panel-header">
-          <h2>Аналитика и пробелы</h2>
-          <button id="btnExportCsv" class="btn btn-sm btn-secondary" type="button">⬇ Скачать CSV</button>
+          <h2>3. Аналитика и пробелы</h2>
+          <button id="btnExportCsv" class="btn btn-sm btn-secondary" type="button">Скачать для Excel</button>
         </div>
 
         <div class="kpi-grid">
@@ -125,31 +170,31 @@
             <strong id="kpiTotal" class="kpi-value">0</strong>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Закрыто по БЗ</span>
+            <span class="kpi-label">Решено по базе</span>
             <strong id="kpiRate" class="kpi-value kpi-green">0%</strong>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Ср. уверенность</span>
+            <span class="kpi-label">Точность</span>
             <strong id="kpiConf" class="kpi-value">0%</strong>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Пробелы БЗ</span>
+            <span class="kpi-label">Без ответа</span>
             <strong id="kpiGaps" class="kpi-value kpi-amber">0</strong>
           </div>
         </div>
 
-        <div class="analytics-block">
-          <h3>Пробелы в базе знаний</h3>
-          <p class="muted-small">Вопросы без ответа в регламенте — можно в 1 клик превратить в новую статью:</p>
+        <div id="gapsBlock" class="analytics-block">
+          <h3>Чего не хватило в документах</h3>
+          <p class="muted-small">Вопросы, которые переданы человеку. Нажмите кнопку рядом, чтобы сразу научить бота:</p>
           <div id="gapsList" class="gaps-list">
-            <div class="empty-hint">Пока пробелов нет. Попробуйте спросить про «кампус на Луне».</div>
+            <div class="empty-hint">Пока всё найдено в базе. Попробуйте нажать вопрос про «кампус на Луне».</div>
           </div>
         </div>
 
         <div class="analytics-block">
-          <h3>Частые разделы</h3>
+          <h3>По каким темам спрашивают чаще</h3>
           <div id="topicsList" class="topics-list">
-            <div class="empty-hint">Статистика появится после первых вопросов.</div>
+            <div class="empty-hint">Здесь появятся самые популярные разделы после первых вопросов.</div>
           </div>
         </div>
       </aside>
@@ -160,22 +205,22 @@
   <div id="articleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>Добавить статью в базу знаний</h3>
+        <h3>Добавить новое правило в базу</h3>
         <button id="btnCloseModal" class="btn-icon" type="button" aria-label="Закрыть">✕</button>
       </div>
       <form id="articleForm" class="modal-body">
-        <label class="field-label" for="newSectionName">Раздел</label>
+        <label class="field-label" for="newSectionName">Название раздела</label>
         <input id="newSectionName" type="text" required placeholder="Напр.: Раздел 8 · Новое правило" />
 
-        <label class="field-label" for="newArticleTitle">Заголовок статьи</label>
-        <input id="newArticleTitle" type="text" required placeholder="Напр.: Оплата и корпоративные скидки" />
+        <label class="field-label" for="newArticleTitle">На какой вопрос отвечает</label>
+        <input id="newArticleTitle" type="text" required placeholder="Напр.: Есть ли кампус на Луне" />
 
-        <label class="field-label" for="newArticleContent">Текст правила / ответа</label>
-        <textarea id="newArticleContent" rows="5" required placeholder="Точные условия, сроки, цифры..."></textarea>
+        <label class="field-label" for="newArticleContent">Точный ответ / инструкция</label>
+        <textarea id="newArticleContent" rows="5" required placeholder="Напишите точные условия, цены и сроки..."></textarea>
 
         <div class="modal-footer">
           <button id="btnCancelModal" class="btn btn-secondary" type="button">Отмена</button>
-          <button class="btn btn-primary" type="submit">Сохранить в БЗ</button>
+          <button class="btn btn-primary" type="submit">Сохранить в базу</button>
         </div>
       </form>
     </div>

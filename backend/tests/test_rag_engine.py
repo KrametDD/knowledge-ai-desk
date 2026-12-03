@@ -93,7 +93,7 @@ class HttpApiTests(unittest.TestCase):
 
             with url_request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
                 html = resp.read().decode("utf-8")
-                self.assertIn("Knowledge AI Desk", html)
+                self.assertIn("Knowledge Desk", html)
         finally:
             server.shutdown()
             server.server_close()

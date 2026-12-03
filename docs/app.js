@@ -59,18 +59,29 @@
 
   const MIN_CONFIDENCE = 38;
   const MIN_COVERAGE = 0.45;
+
   const state = {
     presets: [],
     activePresetId: "school",
     sections: [],
     history: [],
-    citedSectionId: null
+    citedSectionId: null,
+    tourDone: { step1: false, step2: false, step3: false },
+    pendingGapQuestion: ""
   };
 
   const els = {
     presetSelect: document.getElementById("presetSelect"),
+    btnStartTour: document.getElementById("btnStartTour"),
     btnToggleSettings: document.getElementById("btnToggleSettings"),
     btnResetDemo: document.getElementById("btnResetDemo"),
+    tourBar: document.getElementById("tourBar"),
+    btnHideTour: document.getElementById("btnHideTour"),
+    tourHeadline: document.getElementById("tourHeadline"),
+    tourStep1: document.getElementById("tourStep1"),
+    tourStep2: document.getElementById("tourStep2"),
+    tourStep3: document.getElementById("tourStep3"),
+    coachHint: document.getElementById("coachHint"),
     settingsDrawer: document.getElementById("settingsDrawer"),
     engineMode: document.getElementById("engineMode"),
     backendUrlWrap: document.getElementById("backendUrlWrap"),
@@ -96,6 +107,7 @@
     kpiRate: document.getElementById("kpiRate"),
     kpiConf: document.getElementById("kpiConf"),
     kpiGaps: document.getElementById("kpiGaps"),
+    gapsBlock: document.getElementById("gapsBlock"),
     gapsList: document.getElementById("gapsList"),
     topicsList: document.getElementById("topicsList"),
     articleModal: document.getElementById("articleModal"),
@@ -276,10 +288,7 @@
       const resp = await fetch(`${base}/api/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question,
-          sections: state.sections
-        })
+        body: JSON.stringify({ question, sections: state.sections })
       });
       if (!resp.ok) throw new Error(`Backend HTTP ${resp.status}`);
       return await resp.json();
@@ -294,7 +303,7 @@
       return {
         status: "escalate",
         confidence: matches.length ? matches[0].confidence : 0,
-        answer: "В базе знаний нет подтверждённого ответа на этот вопрос. Чтобы исключить выдумки, запрос передан оператору и записан в «Пробелы БЗ».",
+        answer: "В документах компании нет ответа на этот вопрос. Чтобы не выдумывать условия, запрос передан человеку и добавлен справа в список «Чего не хватило в документах».",
         mode: "strict-kb",
         grounding_verified: true,
         citations: matches.slice(0, 1)
@@ -329,6 +338,61 @@
     };
   }
 
+  function updateTourUI() {
+    const { step1, step2, step3 } = state.tourDone;
+    const steps = [
+      { el: els.tourStep1, done: step1, num: "1" },
+      { el: els.tourStep2, done: step2, num: "2" },
+      { el: els.tourStep3, done: step3, num: "3" }
+    ];
+
+    let activeAssigned = false;
+    steps.forEach(item => {
+      item.el.classList.remove("done", "active");
+      const badge = item.el.querySelector(".step-num");
+      if (item.done) {
+        item.el.classList.add("done");
+        badge.textContent = "✓";
+      } else if (!activeAssigned) {
+        item.el.classList.add("active");
+        badge.textContent = item.num;
+        activeAssigned = true;
+      } else {
+        badge.textContent = item.num;
+      }
+    });
+
+    els.gapsBlock.classList.toggle("spotlight-box", step2 && !step3);
+
+    if (step1 && step2 && step3) {
+      els.tourHeadline.textContent = "Отлично! Вы увидели весь цикл: ответ по документам → отлов пробела → обучение за 10 секунд.";
+      els.coachHint.textContent = "Теперь можно загрузить свой .txt файл слева или задать любой свой вопрос";
+    } else if (!step1) {
+      els.tourHeadline.textContent = "Пройдите 3 шага прямо сейчас, чтобы увидеть всю логику программы:";
+      els.coachHint.textContent = "👉 Шаг 1: нажмите на вопрос про возврат денег";
+    } else if (!step2) {
+      els.tourHeadline.textContent = "Супер! Теперь проверьте защиту от фантазий и ошибок:";
+      els.coachHint.textContent = "👉 Шаг 2: нажмите на вопрос про «кампус на Луне»";
+    } else {
+      els.tourHeadline.textContent = "Отлично! Вопрос попал справа в «Чего не хватило в документах»: ";
+      els.coachHint.textContent = "👉 Шаг 3: нажмите «+ Добавить ответ» справа и затем спросите про Луну снова";
+    }
+
+    updateGuidedChip();
+  }
+
+  function updateGuidedChip() {
+    const chips = els.sampleChips.querySelectorAll(".chip");
+    chips.forEach((chip, idx) => {
+      chip.classList.remove("chip-guided");
+      if (!state.tourDone.step1 && idx === 0) {
+        chip.classList.add("chip-guided");
+      } else if (state.tourDone.step1 && !state.tourDone.step2 && idx === chips.length - 1) {
+        chip.classList.add("chip-guided");
+      }
+    });
+  }
+
   function renderKB() {
     const filter = els.kbFilterInput.value.trim().toLowerCase();
     const visible = state.sections.filter(sec => {
@@ -341,7 +405,7 @@
     if (!visible.length) {
       const empty = document.createElement("div");
       empty.className = "empty-hint";
-      empty.textContent = "Нет статей по фильтру. Нажмите «+ Статья» или загрузите .txt/.md.";
+      empty.textContent = "Нет статей по фильтру. Нажмите «+ Добавить» или загрузите .txt/.md.";
       els.kbList.appendChild(empty);
       return;
     }
@@ -391,6 +455,7 @@
       btn.addEventListener("click", () => submitQuestion(q));
       els.sampleChips.appendChild(btn);
     }
+    updateGuidedChip();
   }
 
   function appendUserMessage(text) {
@@ -412,17 +477,17 @@
     const isAnswered = result.status === "answered";
     badge.className = `badge ${isAnswered ? "badge-green" : "badge-amber"}`;
     badge.textContent = isAnswered
-      ? `Подтверждено БЗ · уверенность ${result.confidence}%`
-      : `Нет в базе (${result.confidence}%) → эскалация оператору`;
+      ? `Найдено в документах · совпадение ${result.confidence}%`
+      : `Ответа нет в документах (${result.confidence}%) → передано человеку`;
 
     const modeTag = document.createElement("span");
     modeTag.className = "muted-small";
     if (result.mode === "llm-grounded") {
       modeTag.textContent = result.grounding_verified
-        ? "LLM · числа сверены с БЗ ✓"
-        : "LLM · обнаружены новые цифры!";
+        ? "Нейросеть · цифры сверены с базой"
+        : "Нейросеть · проверьте цифры";
     } else {
-      modeTag.textContent = "Строгий ответ по источнику";
+      modeTag.textContent = "Цитата из регламента";
     }
     meta.append(badge, modeTag);
 
@@ -438,12 +503,12 @@
       for (const cit of result.citations) {
         const box = document.createElement("div");
         box.className = "citation-box";
-        box.title = "Нажмите, чтобы подсветить раздел слева";
+        box.title = "Нажмите, чтобы открыть этот документ слева";
         box.addEventListener("click", () => highlightCitation(cit.id));
 
         const head = document.createElement("div");
         head.className = "citation-head";
-        head.textContent = `${cit.section} — ${cit.title} (${cit.confidence}%)`;
+        head.textContent = `Источник: ${cit.section} — ${cit.title}`;
 
         const excerpt = document.createElement("div");
         excerpt.className = "citation-excerpt";
@@ -488,7 +553,7 @@
     if (!gaps.length) {
       const hint = document.createElement("div");
       hint.className = "empty-hint";
-      hint.textContent = "Пробелов пока нет. Спросите что-то вне регламента (напр. про кампус на Луне).";
+      hint.textContent = "Пока всё найдено в базе. Попробуйте спросить про «кампус на Луне».";
       els.gapsList.appendChild(hint);
     } else {
       for (const gap of gaps) {
@@ -500,7 +565,7 @@
         const addBtn = document.createElement("button");
         addBtn.type = "button";
         addBtn.className = "btn btn-sm btn-primary";
-        addBtn.textContent = "+ В базу";
+        addBtn.textContent = "+ Добавить ответ";
         addBtn.addEventListener("click", () => openArticleModal(gap.question));
 
         item.append(qText, addBtn);
@@ -518,7 +583,7 @@
     if (!sortedTopics.length) {
       const hint = document.createElement("div");
       hint.className = "empty-hint";
-      hint.textContent = "Статистика появится после первых ответов.";
+      hint.textContent = "Здесь появятся популярные разделы после первых вопросов.";
       els.topicsList.appendChild(hint);
     } else {
       for (const [secName, count] of sortedTopics) {
@@ -551,13 +616,20 @@
         confidence: result.confidence,
         section: result.citations?.[0]?.section || null
       });
+      if (result.status === "answered" && !state.tourDone.step1) {
+        state.tourDone.step1 = true;
+      }
+      if (result.status === "escalate" && !state.tourDone.step2) {
+        state.tourDone.step2 = true;
+      }
       appendBotMessage(result);
       renderAnalytics();
+      updateTourUI();
     } catch (err) {
       appendBotMessage({
         status: "escalate",
         confidence: 0,
-        answer: `Не удалось обратиться к внешнему API (${err.message}). Переключите режим на «Встроенный строгий поиск» или проверьте URL сервера.`,
+        answer: `Не удалось подключиться к внешнему API (${err.message}). Переключите в настройках режим на «Встроенный поиск по документам».`,
         mode: "strict-kb",
         grounding_verified: true,
         citations: []
@@ -569,6 +641,8 @@
     state.activePresetId = presetId;
     state.citedSectionId = null;
     state.history = [];
+    state.tourDone = { step1: false, step2: false, step3: false };
+    state.pendingGapQuestion = "";
     els.chatMessages.innerHTML = "";
 
     if (presetId === "custom") {
@@ -579,12 +653,13 @@
       appendBotMessage({
         status: "answered",
         confidence: 99,
-        answer: "Вставьте свой текст в поле слева или загрузите .txt / .md файл, чтобы протестировать ассистента на своих правилах.",
+        answer: "Вставьте свой текст в поле слева или загрузите .txt / .md файл, чтобы проверить помощника на ваших документах.",
         mode: "strict-kb",
         grounding_verified: true,
         citations: []
       });
       renderAnalytics();
+      updateTourUI();
       return;
     }
 
@@ -596,12 +671,13 @@
     appendBotMessage({
       status: "answered",
       confidence: 99,
-      answer: `Загружена база «${preset.name}» (${state.sections.length} разделов). Нажмите на любой быстрый вопрос выше или задайте свой!`,
+      answer: `Загружен пример «${preset.name}» (${state.sections.length} разделов). Начните с Шага 1 сверху — нажмите на первый готовый вопрос про возврат!`,
       mode: "strict-kb",
       grounding_verified: true,
       citations: []
     });
     renderAnalytics();
+    updateTourUI();
   }
 
   function parsePlainTextIntoSections(text) {
@@ -623,6 +699,7 @@
   }
 
   function openArticleModal(prefillTitle = "") {
+    state.pendingGapQuestion = prefillTitle;
     els.newSectionName.value = `Раздел ${state.sections.length + 1} · Новое правило`;
     els.newArticleTitle.value = prefillTitle;
     els.newArticleContent.value = "";
@@ -635,10 +712,10 @@
   }
 
   function exportCsvReport() {
-    const header = ["Вопрос", "Статус", "Уверенность_%", "Раздел"];
+    const header = ["Вопрос", "Статус", "Точность_%", "Раздел"];
     const rows = state.history.map(item => [
       `"${(item.question || "").replace(/"/g, '""')}"`,
-      item.status === "answered" ? "Закрыт по БЗ" : "Пробел БЗ (эскалация)",
+      item.status === "answered" ? "Решено по базе" : "Передано человеку",
       String(item.confidence),
       `"${(item.section || "—").replace(/"/g, '""')}"`
     ]);
@@ -656,6 +733,26 @@
     els.presetSelect.addEventListener("change", () => applyPreset(els.presetSelect.value));
     els.btnResetDemo.addEventListener("click", () => applyPreset(els.presetSelect.value));
     els.btnToggleSettings.addEventListener("click", () => els.settingsDrawer.classList.toggle("hidden"));
+    els.btnHideTour.addEventListener("click", () => els.tourBar.classList.add("hidden"));
+    els.btnStartTour.addEventListener("click", () => els.tourBar.classList.remove("hidden"));
+
+    els.tourStep1.addEventListener("click", () => {
+      const first = els.sampleChips.querySelector(".chip");
+      if (first) submitQuestion(first.textContent);
+    });
+    els.tourStep2.addEventListener("click", () => {
+      const chips = els.sampleChips.querySelectorAll(".chip");
+      const last = chips[chips.length - 1];
+      if (last) submitQuestion(last.textContent);
+    });
+    els.tourStep3.addEventListener("click", () => {
+      const gapBtn = els.gapsList.querySelector("button");
+      if (gapBtn) {
+        gapBtn.click();
+      } else {
+        openArticleModal("Есть ли у вас очный кампус на Луне и оплата бартером?");
+      }
+    });
 
     els.engineMode.addEventListener("change", () => {
       const mode = els.engineMode.value;
@@ -667,10 +764,10 @@
         els.backendUrl.value = "http://127.0.0.1:8000";
       }
       els.activeModeBadge.textContent = mode === "browser"
-        ? "Строгий режим БЗ"
+        ? "Отвечает строго по документам"
         : mode === "backend"
-          ? "Python FastAPI"
-          : "LLM + сверка с БЗ";
+          ? "Через Python-сервер"
+          : "С подключением нейросети";
     });
 
     els.kbFilterInput.addEventListener("input", renderKB);
@@ -687,9 +784,18 @@
         content: els.newArticleContent.value.trim()
       };
       state.sections.unshift(newSec);
+      const justTrainedQuestion = state.pendingGapQuestion || newSec.title;
+      state.pendingGapQuestion = "";
+      state.tourDone.step3 = true;
       closeArticleModal();
       renderKB();
       highlightCitation(newSec.id);
+      updateTourUI();
+
+      if (justTrainedQuestion) {
+        els.questionInput.value = justTrainedQuestion;
+        els.questionInput.focus();
+      }
     });
 
     els.btnApplyCustomText.addEventListener("click", () => {
