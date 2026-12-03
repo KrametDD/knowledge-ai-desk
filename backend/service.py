@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import os
 from pathlib import Path
 from typing import Any
 
@@ -70,7 +71,17 @@ class DeskService:
         llm_config: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         active_index = KnowledgeBaseIndex(sections) if sections else self.index
-        result = answer_question(active_index, question, llm_config=llm_config)
+        effective_llm = llm_config
+        if effective_llm is None:
+            env_url = os.environ.get("LLM_BASE_URL", "").strip()
+            env_model = os.environ.get("LLM_MODEL", "").strip()
+            if env_url and env_model:
+                effective_llm = {
+                    "base_url": env_url,
+                    "model": env_model,
+                    "api_key": os.environ.get("LLM_API_KEY", "").strip(),
+                }
+        result = answer_question(active_index, question, llm_config=effective_llm)
         top_section = result["citations"][0]["section"] if result["citations"] else None
         self.history.append({
             "question": question.strip(),

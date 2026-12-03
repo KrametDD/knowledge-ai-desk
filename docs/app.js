@@ -60,6 +60,7 @@
   const MIN_CONFIDENCE = 38;
   const MIN_COVERAGE = 0.45;
   const TOUR_SEEN_KEY = "knowledge_desk_tour_seen_v1";
+  const LLM_SETTINGS_KEY = "knowledge_desk_llm_v1";
 
   const state = {
     presets: [],
@@ -76,14 +77,22 @@
     btnStartTour: document.getElementById("btnStartTour"),
     btnQuickTourInline: document.getElementById("btnQuickTourInline"),
     btnToggleSettings: document.getElementById("btnToggleSettings"),
+    llmStatusDot: document.getElementById("llmStatusDot"),
     btnResetDemo: document.getElementById("btnResetDemo"),
     settingsDrawer: document.getElementById("settingsDrawer"),
+    btnPresetOffline: document.getElementById("btnPresetOffline"),
+    btnPresetJan: document.getElementById("btnPresetJan"),
+    btnPresetLmStudio: document.getElementById("btnPresetLmStudio"),
+    btnPresetCloud: document.getElementById("btnPresetCloud"),
     engineMode: document.getElementById("engineMode"),
     backendUrlWrap: document.getElementById("backendUrlWrap"),
     backendUrl: document.getElementById("backendUrl"),
     llmFieldsWrap: document.getElementById("llmFieldsWrap"),
     llmModel: document.getElementById("llmModel"),
     llmApiKey: document.getElementById("llmApiKey"),
+    rememberLlmSettings: document.getElementById("rememberLlmSettings"),
+    llmTestStatus: document.getElementById("llmTestStatus"),
+    btnTestLlm: document.getElementById("btnTestLlm"),
     panelKb: document.getElementById("panelKb"),
     kbMeta: document.getElementById("kbMeta"),
     kbFileInput: document.getElementById("kbFileInput"),
@@ -768,7 +777,7 @@
       return;
     }
 
-    target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    target.scrollIntoView({ behavior: "auto", block: "nearest" });
     const rect = target.getBoundingClientRect();
     const pad = 6;
     els.tourHole.style.top = `${Math.max(4, rect.top - pad)}px`;
@@ -884,6 +893,132 @@
     document.addEventListener("focusout", () => hideTip());
   }
 
+  function updateModeIndicator() {
+    const mode = els.engineMode.value;
+    els.backendUrlWrap.classList.toggle("hidden", mode === "browser");
+    els.llmFieldsWrap.classList.toggle("hidden", mode !== "openai");
+    els.llmStatusDot.classList.toggle("connected", mode !== "browser");
+
+    els.activeModeBadge.classList.remove("badge-green", "badge-llm");
+    if (mode === "browser") {
+      els.activeModeBadge.textContent = "По базе знаний";
+      els.activeModeBadge.classList.add("badge-green");
+    } else if (mode === "backend") {
+      els.activeModeBadge.textContent = "Python-сервер";
+      els.activeModeBadge.classList.add("badge-llm");
+    } else {
+      const m = els.llmModel.value.trim();
+      els.activeModeBadge.textContent = m ? `Нейросеть: ${m}` : "Своя нейросеть";
+      els.activeModeBadge.classList.add("badge-llm");
+    }
+  }
+
+  function saveLlmSettings() {
+    try {
+      if (!els.rememberLlmSettings.checked) {
+        localStorage.removeItem(LLM_SETTINGS_KEY);
+        return;
+      }
+      localStorage.setItem(LLM_SETTINGS_KEY, JSON.stringify({
+        mode: els.engineMode.value,
+        backendUrl: els.backendUrl.value.trim(),
+        llmModel: els.llmModel.value.trim(),
+        llmApiKey: els.llmApiKey.value
+      }));
+    } catch (_) { /* ignore storage errors */ }
+  }
+
+  function loadLlmSettings() {
+    const params = new URLSearchParams(window.location.search);
+    const urlBackend = (params.get("backend") || params.get("api") || "").trim();
+    if (urlBackend) {
+      els.engineMode.value = "backend";
+      els.backendUrl.value = urlBackend;
+      updateModeIndicator();
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem(LLM_SETTINGS_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved.mode) els.engineMode.value = saved.mode;
+        if (saved.backendUrl) els.backendUrl.value = saved.backendUrl;
+        if (saved.llmModel) els.llmModel.value = saved.llmModel;
+        if (saved.llmApiKey) els.llmApiKey.value = saved.llmApiKey;
+      }
+    } catch (_) { /* ignore */ }
+    updateModeIndicator();
+  }
+
+  function applyLlmPreset(kind) {
+    els.llmTestStatus.textContent = "";
+    els.llmTestStatus.className = "muted-small";
+    if (kind === "offline") {
+      els.engineMode.value = "browser";
+    } else if (kind === "jan") {
+      els.engineMode.value = "openai";
+      els.backendUrl.value = "http://localhost:1337/v1";
+      els.llmModel.value = "qwen3.5-9b";
+      els.llmApiKey.value = "";
+    } else if (kind === "lmstudio") {
+      els.engineMode.value = "openai";
+      els.backendUrl.value = "http://localhost:1234/v1";
+      els.llmModel.value = "qwen2.5-7b-instruct";
+      els.llmApiKey.value = "";
+    } else if (kind === "cloud") {
+      els.engineMode.value = "openai";
+      els.backendUrl.value = "https://openrouter.ai/api/v1";
+      if (!els.llmModel.value.trim() || els.llmModel.value === "qwen3.5-9b") {
+        els.llmModel.value = "openai/gpt-4o-mini";
+      }
+    }
+    updateModeIndicator();
+    saveLlmSettings();
+  }
+
+  async function testLlmConnection() {
+    const mode = els.engineMode.value;
+    if (mode === "browser") {
+      els.llmTestStatus.className = "muted-small status-ok";
+      els.llmTestStatus.textContent = "Автономный режим активен — внешние серверы не требуются.";
+      return;
+    }
+
+    const base = els.backendUrl.value.trim().replace(/\/+$/, "");
+    if (!base) {
+      els.llmTestStatus.className = "muted-small status-err";
+      els.llmTestStatus.textContent = "Укажите адрес сервера или API.";
+      return;
+    }
+
+    els.llmTestStatus.className = "muted-small";
+    els.llmTestStatus.textContent = "Проверяю связь...";
+
+    try {
+      const headers = {};
+      const key = els.llmApiKey.value.trim();
+      if (mode === "openai" && key) headers["Authorization"] = `Bearer ${key}`;
+
+      const checkUrl = mode === "backend"
+        ? `${base}/api/health`
+        : `${base.endsWith("/v1") ? base : `${base}/v1`}/models`;
+
+      const resp = await fetch(checkUrl, { method: "GET", headers });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+
+      els.llmTestStatus.className = "muted-small status-ok";
+      els.llmTestStatus.textContent = "Связь есть! Можно проверять вопросы в чате.";
+      saveLlmSettings();
+    } catch (err) {
+      const isHttpsToLocal = window.location.protocol === "https:" && base.includes("http://localhost");
+      els.llmTestStatus.className = "muted-small status-err";
+      els.llmTestStatus.textContent = isHttpsToLocal
+        ? `Нет доступа (${err.message}). Включите CORS в Jan/LM Studio или откройте через python -m backend.main.`
+        : `Ошибка подключения: ${err.message}. Проверьте адрес и запуск сервера.`;
+    }
+  }
+
   function bindEvents() {
     els.presetSelect.addEventListener("change", () => applyPreset(els.presetSelect.value));
     els.btnResetDemo.addEventListener("click", () => applyPreset(els.presetSelect.value));
@@ -891,6 +1026,12 @@
     els.btnToggleSettings.addEventListener("click", () => els.settingsDrawer.classList.toggle("hidden"));
     els.btnStartTour.addEventListener("click", () => goToTourStep(0));
     els.btnQuickTourInline.addEventListener("click", () => goToTourStep(0));
+
+    els.btnPresetOffline.addEventListener("click", () => applyLlmPreset("offline"));
+    els.btnPresetJan.addEventListener("click", () => applyLlmPreset("jan"));
+    els.btnPresetLmStudio.addEventListener("click", () => applyLlmPreset("lmstudio"));
+    els.btnPresetCloud.addEventListener("click", () => applyLlmPreset("cloud"));
+    els.btnTestLlm.addEventListener("click", testLlmConnection);
 
     els.tourPopClose.addEventListener("click", closeTour);
     els.tourBackdrop.addEventListener("click", closeTour);
@@ -907,18 +1048,20 @@
 
     els.engineMode.addEventListener("change", () => {
       const mode = els.engineMode.value;
-      els.backendUrlWrap.classList.toggle("hidden", mode === "browser");
-      els.llmFieldsWrap.classList.toggle("hidden", mode !== "openai");
       if (mode === "openai" && els.backendUrl.value === "http://127.0.0.1:8000") {
-        els.backendUrl.value = "http://localhost:1234/v1";
-      } else if (mode === "backend" && els.backendUrl.value.includes("1234")) {
+        els.backendUrl.value = "http://localhost:1337/v1";
+      } else if (mode === "backend" && !els.backendUrl.value.includes("8000") && els.backendUrl.value.includes("localhost")) {
         els.backendUrl.value = "http://127.0.0.1:8000";
       }
-      els.activeModeBadge.textContent = mode === "browser"
-        ? "Строго по базе"
-        : mode === "backend"
-          ? "Python-сервер"
-          : "С нейросетью";
+      updateModeIndicator();
+      saveLlmSettings();
+    });
+
+    [els.backendUrl, els.llmModel, els.llmApiKey, els.rememberLlmSettings].forEach(inputEl => {
+      inputEl.addEventListener("change", () => {
+        updateModeIndicator();
+        saveLlmSettings();
+      });
     });
 
     els.kbFilterInput.addEventListener("input", renderKB);
@@ -979,6 +1122,7 @@
 
   async function init() {
     setupFloatingTooltips();
+    loadLlmSettings();
     bindEvents();
     const resp = await fetch("presets.json");
     const data = await resp.json();

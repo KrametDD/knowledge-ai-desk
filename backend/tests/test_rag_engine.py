@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import threading
 import unittest
+from unittest import mock
 from urllib import request as url_request
 
 from backend.main import HAS_FASTAPI, create_app, make_stdlib_server
@@ -66,6 +68,32 @@ class RagEngineTests(unittest.TestCase):
         self.assertEqual(stats["answered_count"], 1)
         self.assertEqual(stats["escalated_count"], 1)
         self.assertIn("Какой пароль от кофеварки в космосе?", stats["knowledge_gaps"])
+
+    def test_service_uses_env_llm_defaults_when_llm_config_omitted(self) -> None:
+        service = DeskService(PRESETS_PATH)
+        captured: dict[str, object] = {}
+
+        def fake_answer(index, question, llm_config=None):
+            captured["llm_config"] = llm_config
+            return {
+                "status": "answered",
+                "confidence": 90,
+                "answer": "Тест возврата 14 дней",
+                "mode": "llm-grounded",
+                "grounding_verified": True,
+                "citations": [{"id": "sch-4", "section": "Раздел 4 · Возвраты"}],
+            }
+
+        env = {"LLM_BASE_URL": "http://localhost:1337/v1", "LLM_MODEL": "qwen3.5-9b", "LLM_API_KEY": ""}
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch("backend.service.answer_question", side_effect=fake_answer):
+            res = service.ask("Как вернуть деньги?")
+
+        self.assertEqual(res["mode"], "llm-grounded")
+        self.assertEqual(captured["llm_config"], {
+            "base_url": "http://localhost:1337/v1",
+            "model": "qwen3.5-9b",
+            "api_key": "",
+        })
 
 
 class HttpApiTests(unittest.TestCase):
