@@ -59,6 +59,7 @@
 
   const MIN_CONFIDENCE = 38;
   const MIN_COVERAGE = 0.45;
+  const TOUR_SEEN_KEY = "knowledge_desk_tour_seen_v1";
 
   const state = {
     presets: [],
@@ -66,22 +67,16 @@
     sections: [],
     history: [],
     citedSectionId: null,
-    tourDone: { step1: false, step2: false, step3: false },
-    pendingGapQuestion: ""
+    pendingGapQuestion: "",
+    tourStepIndex: -1
   };
 
   const els = {
     presetSelect: document.getElementById("presetSelect"),
     btnStartTour: document.getElementById("btnStartTour"),
+    btnQuickTourInline: document.getElementById("btnQuickTourInline"),
     btnToggleSettings: document.getElementById("btnToggleSettings"),
     btnResetDemo: document.getElementById("btnResetDemo"),
-    tourBar: document.getElementById("tourBar"),
-    btnHideTour: document.getElementById("btnHideTour"),
-    tourHeadline: document.getElementById("tourHeadline"),
-    tourStep1: document.getElementById("tourStep1"),
-    tourStep2: document.getElementById("tourStep2"),
-    tourStep3: document.getElementById("tourStep3"),
-    coachHint: document.getElementById("coachHint"),
     settingsDrawer: document.getElementById("settingsDrawer"),
     engineMode: document.getElementById("engineMode"),
     backendUrlWrap: document.getElementById("backendUrlWrap"),
@@ -89,6 +84,7 @@
     llmFieldsWrap: document.getElementById("llmFieldsWrap"),
     llmModel: document.getElementById("llmModel"),
     llmApiKey: document.getElementById("llmApiKey"),
+    panelKb: document.getElementById("panelKb"),
     kbMeta: document.getElementById("kbMeta"),
     kbFileInput: document.getElementById("kbFileInput"),
     btnAddArticle: document.getElementById("btnAddArticle"),
@@ -97,11 +93,15 @@
     customTextInput: document.getElementById("customTextInput"),
     btnApplyCustomText: document.getElementById("btnApplyCustomText"),
     kbList: document.getElementById("kbList"),
+    panelChat: document.getElementById("panelChat"),
     activeModeBadge: document.getElementById("activeModeBadge"),
+    btnClearChat: document.getElementById("btnClearChat"),
+    sampleWrap: document.getElementById("sampleWrap"),
     sampleChips: document.getElementById("sampleChips"),
     chatMessages: document.getElementById("chatMessages"),
     chatForm: document.getElementById("chatForm"),
     questionInput: document.getElementById("questionInput"),
+    panelAnalytics: document.getElementById("panelAnalytics"),
     btnExportCsv: document.getElementById("btnExportCsv"),
     kpiTotal: document.getElementById("kpiTotal"),
     kpiRate: document.getElementById("kpiRate"),
@@ -116,7 +116,18 @@
     articleForm: document.getElementById("articleForm"),
     newSectionName: document.getElementById("newSectionName"),
     newArticleTitle: document.getElementById("newArticleTitle"),
-    newArticleContent: document.getElementById("newArticleContent")
+    newArticleContent: document.getElementById("newArticleContent"),
+    tourBackdrop: document.getElementById("tourBackdrop"),
+    tourHole: document.getElementById("tourHole"),
+    tourPopover: document.getElementById("tourPopover"),
+    tourPopStep: document.getElementById("tourPopStep"),
+    tourPopClose: document.getElementById("tourPopClose"),
+    tourPopTitle: document.getElementById("tourPopTitle"),
+    tourPopDesc: document.getElementById("tourPopDesc"),
+    tourPopTry: document.getElementById("tourPopTry"),
+    tourPopPrev: document.getElementById("tourPopPrev"),
+    tourPopNext: document.getElementById("tourPopNext"),
+    floatingTooltip: document.getElementById("floatingTooltip")
   };
 
   function normalizeStem(rawWord) {
@@ -303,7 +314,7 @@
       return {
         status: "escalate",
         confidence: matches.length ? matches[0].confidence : 0,
-        answer: "В документах компании нет ответа на этот вопрос. Чтобы не выдумывать условия, запрос передан человеку и добавлен справа в список «Чего не хватило в документах».",
+        answer: "В документах компании нет ответа на этот вопрос. Чтобы не выдумывать условия, запрос передан оператору и записан справа в пробелы базы знаний.",
         mode: "strict-kb",
         grounding_verified: true,
         citations: matches.slice(0, 1)
@@ -338,61 +349,6 @@
     };
   }
 
-  function updateTourUI() {
-    const { step1, step2, step3 } = state.tourDone;
-    const steps = [
-      { el: els.tourStep1, done: step1, num: "1" },
-      { el: els.tourStep2, done: step2, num: "2" },
-      { el: els.tourStep3, done: step3, num: "3" }
-    ];
-
-    let activeAssigned = false;
-    steps.forEach(item => {
-      item.el.classList.remove("done", "active");
-      const badge = item.el.querySelector(".step-num");
-      if (item.done) {
-        item.el.classList.add("done");
-        badge.textContent = "✓";
-      } else if (!activeAssigned) {
-        item.el.classList.add("active");
-        badge.textContent = item.num;
-        activeAssigned = true;
-      } else {
-        badge.textContent = item.num;
-      }
-    });
-
-    els.gapsBlock.classList.toggle("spotlight-box", step2 && !step3);
-
-    if (step1 && step2 && step3) {
-      els.tourHeadline.textContent = "Отлично! Вы увидели весь цикл: ответ по документам → отлов пробела → обучение за 10 секунд.";
-      els.coachHint.textContent = "Теперь можно загрузить свой .txt файл слева или задать любой свой вопрос";
-    } else if (!step1) {
-      els.tourHeadline.textContent = "Пройдите 3 шага прямо сейчас, чтобы увидеть всю логику программы:";
-      els.coachHint.textContent = "👉 Шаг 1: нажмите на вопрос про возврат денег";
-    } else if (!step2) {
-      els.tourHeadline.textContent = "Супер! Теперь проверьте защиту от фантазий и ошибок:";
-      els.coachHint.textContent = "👉 Шаг 2: нажмите на вопрос про «кампус на Луне»";
-    } else {
-      els.tourHeadline.textContent = "Отлично! Вопрос попал справа в «Чего не хватило в документах»: ";
-      els.coachHint.textContent = "👉 Шаг 3: нажмите «+ Добавить ответ» справа и затем спросите про Луну снова";
-    }
-
-    updateGuidedChip();
-  }
-
-  function updateGuidedChip() {
-    const chips = els.sampleChips.querySelectorAll(".chip");
-    chips.forEach((chip, idx) => {
-      chip.classList.remove("chip-guided");
-      if (!state.tourDone.step1 && idx === 0) {
-        chip.classList.add("chip-guided");
-      } else if (state.tourDone.step1 && !state.tourDone.step2 && idx === chips.length - 1) {
-        chip.classList.add("chip-guided");
-      }
-    });
-  }
-
   function renderKB() {
     const filter = els.kbFilterInput.value.trim().toLowerCase();
     const visible = state.sections.filter(sec => {
@@ -405,7 +361,7 @@
     if (!visible.length) {
       const empty = document.createElement("div");
       empty.className = "empty-hint";
-      empty.textContent = "Нет статей по фильтру. Нажмите «+ Добавить» или загрузите .txt/.md.";
+      empty.textContent = "Нет статей по фильтру. Нажмите «+ Статья» или загрузите файл.";
       els.kbList.appendChild(empty);
       return;
     }
@@ -455,10 +411,30 @@
       btn.addEventListener("click", () => submitQuestion(q));
       els.sampleChips.appendChild(btn);
     }
-    updateGuidedChip();
+  }
+
+  function renderChatEmptyState() {
+    els.chatMessages.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "chat-empty-state";
+    const strong = document.createElement("strong");
+    strong.textContent = "Чат чист — выберите готовый вопрос сверху или напишите свой";
+    const p = document.createElement("p");
+    p.textContent = "Помощник проверит документы слева, покажет цитату-источник или честно позовёт человека, если ответа нет в базе.";
+    box.append(strong, p);
+    els.chatMessages.appendChild(box);
+  }
+
+  function clearChatMessagesOnly() {
+    state.citedSectionId = null;
+    renderKB();
+    renderChatEmptyState();
   }
 
   function appendUserMessage(text) {
+    const empty = els.chatMessages.querySelector(".chat-empty-state");
+    if (empty) empty.remove();
+
     const bubble = document.createElement("div");
     bubble.className = "msg msg-user";
     bubble.textContent = text;
@@ -466,7 +442,7 @@
     els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
   }
 
-  function appendBotMessage(result) {
+  function appendBotMessage(result, askedQuestion) {
     const wrap = document.createElement("div");
     wrap.className = "msg msg-bot";
 
@@ -477,17 +453,17 @@
     const isAnswered = result.status === "answered";
     badge.className = `badge ${isAnswered ? "badge-green" : "badge-amber"}`;
     badge.textContent = isAnswered
-      ? `Найдено в документах · совпадение ${result.confidence}%`
-      : `Ответа нет в документах (${result.confidence}%) → передано человеку`;
+      ? `Найдено в базе · ${result.confidence}%`
+      : `Нет в документах (${result.confidence}%) → передано человеку`;
 
     const modeTag = document.createElement("span");
     modeTag.className = "muted-small";
     if (result.mode === "llm-grounded") {
       modeTag.textContent = result.grounding_verified
-        ? "Нейросеть · цифры сверены с базой"
+        ? "Нейросеть · цифры сверены с БЗ"
         : "Нейросеть · проверьте цифры";
     } else {
-      modeTag.textContent = "Цитата из регламента";
+      modeTag.textContent = "Ответ строго по документам";
     }
     meta.append(badge, modeTag);
 
@@ -497,39 +473,73 @@
 
     wrap.append(meta, ans);
 
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "msg-actions-row";
+
     if (result.citations && result.citations.length) {
-      const citWrap = document.createElement("div");
-      citWrap.className = "citations-wrap";
-      for (const cit of result.citations) {
-        const box = document.createElement("div");
-        box.className = "citation-box";
-        box.title = "Нажмите, чтобы открыть этот документ слева";
-        box.addEventListener("click", () => highlightCitation(cit.id));
+      const excerptBox = document.createElement("div");
+      excerptBox.className = "citation-excerpt-box hidden";
 
-        const head = document.createElement("div");
-        head.className = "citation-head";
-        head.textContent = `Источник: ${cit.section} — ${cit.title}`;
-
-        const excerpt = document.createElement("div");
-        excerpt.className = "citation-excerpt";
-        excerpt.textContent = cit.excerpt;
-
-        box.append(head, excerpt);
-
-        if (cit.matched_terms && cit.matched_terms.length) {
-          const termsRow = document.createElement("div");
-          termsRow.className = "terms-row";
-          for (const term of cit.matched_terms) {
-            const pill = document.createElement("span");
-            pill.className = "term-pill";
-            pill.textContent = term;
-            termsRow.appendChild(pill);
+      result.citations.forEach((cit, idx) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "cite-pill";
+        pill.textContent = `[${idx + 1}] ${cit.section}`;
+        pill.title = "Нажмите, чтобы показать цитату и подсветить документ слева";
+        pill.addEventListener("click", () => {
+          highlightCitation(cit.id);
+          excerptBox.innerHTML = "";
+          const head = document.createElement("strong");
+          head.textContent = `${cit.section} — ${cit.title}: `;
+          const textNode = document.createTextNode(cit.excerpt);
+          excerptBox.append(head, textNode);
+          if (cit.matched_terms && cit.matched_terms.length) {
+            const termsRow = document.createElement("div");
+            termsRow.className = "terms-row";
+            for (const term of cit.matched_terms) {
+              const t = document.createElement("span");
+              t.className = "term-pill";
+              t.textContent = term;
+              termsRow.appendChild(t);
+            }
+            excerptBox.appendChild(termsRow);
           }
-          box.appendChild(termsRow);
-        }
-        citWrap.appendChild(box);
+          excerptBox.classList.toggle("hidden");
+        });
+        actionsRow.appendChild(pill);
+      });
+
+      if (isAnswered) {
+        const handoff = document.createElement("button");
+        handoff.type = "button";
+        handoff.className = "link-btn";
+        handoff.textContent = "Позвать оператора";
+        handoff.addEventListener("click", () => {
+          handoff.textContent = "Передано оператору ✓";
+          handoff.disabled = true;
+        });
+        actionsRow.appendChild(handoff);
       }
-      wrap.appendChild(citWrap);
+
+      wrap.appendChild(actionsRow);
+      wrap.appendChild(excerptBox);
+    } else if (!isAnswered) {
+      const trainBtn = document.createElement("button");
+      trainBtn.type = "button";
+      trainBtn.className = "btn btn-sm btn-primary";
+      trainBtn.textContent = "+ Добавить этот ответ в базу";
+      trainBtn.addEventListener("click", () => openArticleModal(askedQuestion));
+      actionsRow.appendChild(trainBtn);
+      wrap.appendChild(actionsRow);
+    }
+
+    if (!isAnswered && result.citations && result.citations.length) {
+      const trainBtn = document.createElement("button");
+      trainBtn.type = "button";
+      trainBtn.className = "btn btn-sm btn-primary";
+      trainBtn.textContent = "+ Добавить этот ответ в базу";
+      trainBtn.addEventListener("click", () => openArticleModal(askedQuestion));
+      actionsRow.appendChild(trainBtn);
     }
 
     els.chatMessages.appendChild(wrap);
@@ -553,7 +563,7 @@
     if (!gaps.length) {
       const hint = document.createElement("div");
       hint.className = "empty-hint";
-      hint.textContent = "Пока всё найдено в базе. Попробуйте спросить про «кампус на Луне».";
+      hint.textContent = "Пока всё найдено в документах. Попробуйте спросить про «кампус на Луне».";
       els.gapsList.appendChild(hint);
     } else {
       for (const gap of gaps) {
@@ -583,7 +593,7 @@
     if (!sortedTopics.length) {
       const hint = document.createElement("div");
       hint.className = "empty-hint";
-      hint.textContent = "Здесь появятся популярные разделы после первых вопросов.";
+      hint.textContent = "Здесь появятся популярные темы после первых вопросов.";
       els.topicsList.appendChild(hint);
     } else {
       for (const [secName, count] of sortedTopics) {
@@ -616,24 +626,17 @@
         confidence: result.confidence,
         section: result.citations?.[0]?.section || null
       });
-      if (result.status === "answered" && !state.tourDone.step1) {
-        state.tourDone.step1 = true;
-      }
-      if (result.status === "escalate" && !state.tourDone.step2) {
-        state.tourDone.step2 = true;
-      }
-      appendBotMessage(result);
+      appendBotMessage(result, question);
       renderAnalytics();
-      updateTourUI();
     } catch (err) {
       appendBotMessage({
         status: "escalate",
         confidence: 0,
-        answer: `Не удалось подключиться к внешнему API (${err.message}). Переключите в настройках режим на «Встроенный поиск по документам».`,
+        answer: `Не удалось подключиться к внешнему API (${err.message}). Переключите в настройках режим на «Автономный поиск».`,
         mode: "strict-kb",
         grounding_verified: true,
         citations: []
-      });
+      }, question);
     }
   }
 
@@ -641,25 +644,15 @@
     state.activePresetId = presetId;
     state.citedSectionId = null;
     state.history = [];
-    state.tourDone = { step1: false, step2: false, step3: false };
     state.pendingGapQuestion = "";
-    els.chatMessages.innerHTML = "";
 
     if (presetId === "custom") {
       els.customKbBanner.classList.remove("hidden");
       state.sections = [];
       renderKB();
       renderSamples([]);
-      appendBotMessage({
-        status: "answered",
-        confidence: 99,
-        answer: "Вставьте свой текст в поле слева или загрузите .txt / .md файл, чтобы проверить помощника на ваших документах.",
-        mode: "strict-kb",
-        grounding_verified: true,
-        citations: []
-      });
+      renderChatEmptyState();
       renderAnalytics();
-      updateTourUI();
       return;
     }
 
@@ -668,16 +661,8 @@
     state.sections = preset ? preset.sections.map(s => ({ ...s })) : [];
     renderKB();
     renderSamples(preset ? preset.sample_questions : []);
-    appendBotMessage({
-      status: "answered",
-      confidence: 99,
-      answer: `Загружен пример «${preset.name}» (${state.sections.length} разделов). Начните с Шага 1 сверху — нажмите на первый готовый вопрос про возврат!`,
-      mode: "strict-kb",
-      grounding_verified: true,
-      citations: []
-    });
+    renderChatEmptyState();
     renderAnalytics();
-    updateTourUI();
   }
 
   function parsePlainTextIntoSections(text) {
@@ -712,7 +697,7 @@
   }
 
   function exportCsvReport() {
-    const header = ["Вопрос", "Статус", "Точность_%", "Раздел"];
+    const header = ["Вопрос", "Статус", "Совпадение_%", "Раздел"];
     const rows = state.history.map(item => [
       `"${(item.question || "").replace(/"/g, '""')}"`,
       item.status === "answered" ? "Решено по базе" : "Передано человеку",
@@ -729,29 +714,195 @@
     URL.revokeObjectURL(url);
   }
 
+  /* --- Interactive Floating Spotlight Tour --- */
+  function getTourSteps() {
+    return [
+      {
+        getElement: () => els.panelKb,
+        title: "1. База правил компании",
+        desc: "Здесь лежат инструкции и FAQ компании. Нажмите на любую карточку, чтобы прочитать, или загрузите свой .txt / .md файл.",
+        tryLabel: null
+      },
+      {
+        getElement: () => els.sampleWrap,
+        title: "2. Ответ с цитатой в 1 клик",
+        desc: "Нажмите на готовый вопрос про возврат денег — бот найдёт нужный пункт и покажет кликабельную ссылку на источник.",
+        tryLabel: "Нажать за меня",
+        onTry: () => {
+          const first = els.sampleChips.querySelector(".chip");
+          if (first) submitQuestion(first.textContent);
+          setTimeout(() => goToTourStep(2), 250);
+        }
+      },
+      {
+        getElement: () => {
+          const chips = els.sampleChips.querySelectorAll(".chip");
+          return chips.length ? chips[chips.length - 1] : els.sampleWrap;
+        },
+        title: "3. Защита от выдумок",
+        desc: "Если спросить то, чего нет в документах (напр. «кампус на Луне»), бот не станет врать — передаст человеку и запишет пробел.",
+        tryLabel: "Проверить Луну",
+        onTry: () => {
+          const chips = els.sampleChips.querySelectorAll(".chip");
+          const last = chips[chips.length - 1];
+          if (last) submitQuestion(last.textContent);
+          setTimeout(() => goToTourStep(3), 250);
+        }
+      },
+      {
+        getElement: () => els.gapsBlock,
+        title: "4. Пробелы и обучение за 10 секунд",
+        desc: "Все вопросы без ответа собираются здесь. Нажмите «+ Добавить ответ», сохраните новое правило — и бот сразу начнёт отвечать.",
+        tryLabel: null
+      }
+    ];
+  }
+
+  function positionTourStep() {
+    if (state.tourStepIndex < 0) return;
+    const steps = getTourSteps();
+    const step = steps[state.tourStepIndex];
+    const target = step?.getElement();
+    if (!target) {
+      closeTour();
+      return;
+    }
+
+    target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const rect = target.getBoundingClientRect();
+    const pad = 6;
+    els.tourHole.style.top = `${Math.max(4, rect.top - pad)}px`;
+    els.tourHole.style.left = `${Math.max(4, rect.left - pad)}px`;
+    els.tourHole.style.width = `${rect.width + pad * 2}px`;
+    els.tourHole.style.height = `${rect.height + pad * 2}px`;
+
+    const popRect = els.tourPopover.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const gap = 14;
+
+    let top = rect.bottom + gap;
+    let left = rect.left;
+
+    if (rect.right + gap + popRect.width <= vw - 12 && rect.width < vw * 0.55) {
+      left = rect.right + gap;
+      top = Math.min(Math.max(12, rect.top), vh - popRect.height - 12);
+    } else if (rect.left - gap - popRect.width >= 12 && rect.width < vw * 0.55) {
+      left = rect.left - gap - popRect.width;
+      top = Math.min(Math.max(12, rect.top), vh - popRect.height - 12);
+    } else {
+      if (top + popRect.height > vh - 12) {
+        top = Math.max(12, rect.top - gap - popRect.height);
+      }
+      left = Math.min(Math.max(12, rect.left), vw - popRect.width - 12);
+    }
+
+    els.tourPopover.style.top = `${top}px`;
+    els.tourPopover.style.left = `${left}px`;
+  }
+
+  function goToTourStep(idx) {
+    const steps = getTourSteps();
+    if (idx < 0 || idx >= steps.length) {
+      closeTour();
+      return;
+    }
+    state.tourStepIndex = idx;
+    const step = steps[idx];
+
+    els.tourBackdrop.classList.remove("hidden");
+    els.tourPopover.classList.remove("hidden");
+    els.tourPopStep.textContent = `Шаг ${idx + 1} из ${steps.length}`;
+    els.tourPopTitle.textContent = step.title;
+    els.tourPopDesc.textContent = step.desc;
+    els.tourPopPrev.classList.toggle("hidden", idx === 0);
+    els.tourPopNext.textContent = idx === steps.length - 1 ? "Готово" : "Далее";
+
+    if (step.tryLabel && step.onTry) {
+      els.tourPopTry.textContent = step.tryLabel;
+      els.tourPopTry.classList.remove("hidden");
+      els.tourPopTry.onclick = step.onTry;
+    } else {
+      els.tourPopTry.classList.add("hidden");
+      els.tourPopTry.onclick = null;
+    }
+
+    requestAnimationFrame(positionTourStep);
+  }
+
+  function closeTour() {
+    state.tourStepIndex = -1;
+    els.tourBackdrop.classList.add("hidden");
+    els.tourPopover.classList.add("hidden");
+    try {
+      localStorage.setItem(TOUR_SEEN_KEY, "1");
+    } catch (_) { /* ignore storage errors */ }
+  }
+
+  /* --- Hover & Focus Floating Tooltips --- */
+  function setupFloatingTooltips() {
+    let activeTarget = null;
+
+    function showTip(el) {
+      const msg = el?.getAttribute("data-tip");
+      if (!msg) return;
+      activeTarget = el;
+      els.floatingTooltip.textContent = msg;
+      els.floatingTooltip.classList.remove("hidden");
+
+      const rect = el.getBoundingClientRect();
+      const tipRect = els.floatingTooltip.getBoundingClientRect();
+      let top = rect.bottom + 8;
+      if (top + tipRect.height > window.innerHeight - 10) {
+        top = Math.max(8, rect.top - tipRect.height - 8);
+      }
+      const left = Math.min(
+        Math.max(8, rect.left + rect.width / 2 - tipRect.width / 2),
+        window.innerWidth - tipRect.width - 8
+      );
+      els.floatingTooltip.style.top = `${top}px`;
+      els.floatingTooltip.style.left = `${left}px`;
+    }
+
+    function hideTip() {
+      activeTarget = null;
+      els.floatingTooltip.classList.add("hidden");
+    }
+
+    document.addEventListener("mouseover", e => {
+      const target = e.target.closest("[data-tip]");
+      if (target) showTip(target);
+      else if (activeTarget) hideTip();
+    });
+    document.addEventListener("mouseout", e => {
+      if (activeTarget && !activeTarget.contains(e.relatedTarget)) hideTip();
+    });
+    document.addEventListener("focusin", e => {
+      const target = e.target.closest("[data-tip]");
+      if (target) showTip(target);
+    });
+    document.addEventListener("focusout", () => hideTip());
+  }
+
   function bindEvents() {
     els.presetSelect.addEventListener("change", () => applyPreset(els.presetSelect.value));
     els.btnResetDemo.addEventListener("click", () => applyPreset(els.presetSelect.value));
+    els.btnClearChat.addEventListener("click", clearChatMessagesOnly);
     els.btnToggleSettings.addEventListener("click", () => els.settingsDrawer.classList.toggle("hidden"));
-    els.btnHideTour.addEventListener("click", () => els.tourBar.classList.add("hidden"));
-    els.btnStartTour.addEventListener("click", () => els.tourBar.classList.remove("hidden"));
+    els.btnStartTour.addEventListener("click", () => goToTourStep(0));
+    els.btnQuickTourInline.addEventListener("click", () => goToTourStep(0));
 
-    els.tourStep1.addEventListener("click", () => {
-      const first = els.sampleChips.querySelector(".chip");
-      if (first) submitQuestion(first.textContent);
-    });
-    els.tourStep2.addEventListener("click", () => {
-      const chips = els.sampleChips.querySelectorAll(".chip");
-      const last = chips[chips.length - 1];
-      if (last) submitQuestion(last.textContent);
-    });
-    els.tourStep3.addEventListener("click", () => {
-      const gapBtn = els.gapsList.querySelector("button");
-      if (gapBtn) {
-        gapBtn.click();
-      } else {
-        openArticleModal("Есть ли у вас очный кампус на Луне и оплата бартером?");
-      }
+    els.tourPopClose.addEventListener("click", closeTour);
+    els.tourBackdrop.addEventListener("click", closeTour);
+    els.tourPopPrev.addEventListener("click", () => goToTourStep(state.tourStepIndex - 1));
+    els.tourPopNext.addEventListener("click", () => goToTourStep(state.tourStepIndex + 1));
+
+    window.addEventListener("resize", positionTourStep);
+    document.addEventListener("keydown", e => {
+      if (state.tourStepIndex < 0) return;
+      if (e.key === "Escape") closeTour();
+      if (e.key === "ArrowRight") goToTourStep(state.tourStepIndex + 1);
+      if (e.key === "ArrowLeft" && state.tourStepIndex > 0) goToTourStep(state.tourStepIndex - 1);
     });
 
     els.engineMode.addEventListener("change", () => {
@@ -764,10 +915,10 @@
         els.backendUrl.value = "http://127.0.0.1:8000";
       }
       els.activeModeBadge.textContent = mode === "browser"
-        ? "Отвечает строго по документам"
+        ? "Строго по базе"
         : mode === "backend"
-          ? "Через Python-сервер"
-          : "С подключением нейросети";
+          ? "Python-сервер"
+          : "С нейросетью";
     });
 
     els.kbFilterInput.addEventListener("input", renderKB);
@@ -786,11 +937,9 @@
       state.sections.unshift(newSec);
       const justTrainedQuestion = state.pendingGapQuestion || newSec.title;
       state.pendingGapQuestion = "";
-      state.tourDone.step3 = true;
       closeArticleModal();
       renderKB();
       highlightCitation(newSec.id);
-      updateTourUI();
 
       if (justTrainedQuestion) {
         els.questionInput.value = justTrainedQuestion;
@@ -829,6 +978,7 @@
   }
 
   async function init() {
+    setupFloatingTooltips();
     bindEvents();
     const resp = await fetch("presets.json");
     const data = await resp.json();
@@ -848,6 +998,14 @@
 
     if (state.presets.length) {
       applyPreset(state.presets[0].id);
+    }
+
+    let seenTour = false;
+    try {
+      seenTour = localStorage.getItem(TOUR_SEEN_KEY) === "1";
+    } catch (_) { /* ignore */ }
+    if (!seenTour) {
+      setTimeout(() => goToTourStep(0), 250);
     }
   }
 

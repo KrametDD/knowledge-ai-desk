@@ -9,6 +9,7 @@ import unittest
 from urllib import request as url_request
 
 from backend.main import HAS_FASTAPI, create_app, make_stdlib_server
+from backend.mcp_server import handle_mcp_request
 from backend.rag_engine import (
     KnowledgeBaseIndex,
     answer_question,
@@ -109,6 +110,68 @@ class HttpApiTests(unittest.TestCase):
         asked = client.post("/api/ask", json={"question": "Можно ли заморозить обучение?"})
         self.assertEqual(asked.status_code, 200)
         self.assertEqual(asked.json()["citations"][0]["id"], "sch-5")
+
+
+class McpServerTests(unittest.TestCase):
+    def test_mcp_initialize_tools_and_gap_closing_flow(self) -> None:
+        service = DeskService(PRESETS_PATH)
+
+        init_resp = handle_mcp_request({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, service)
+        self.assertIsNotNone(init_resp)
+        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "knowledge-ai-desk-mcp")
+
+        tools_resp = handle_mcp_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, service)
+        names = {t["name"] for t in tools_resp["result"]["tools"]}
+        self.assertIn("answer_with_citations", names)
+        self.assertIn("add_kb_article", names)
+
+        miss = handle_mcp_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "answer_with_citations",
+                    "arguments": {"question": "Есть ли скидка для пенсионеров на обучение?"},
+                },
+            },
+            service,
+        )
+        miss_payload = json.loads(miss["result"]["content"][0]["text"])
+        self.assertEqual(miss_payload["status"], "escalate")
+
+        handle_mcp_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {
+                    "name": "add_kb_article",
+                    "arguments": {
+                        "section": "Раздел 8 · Льготы",
+                        "title": "Скидка для пенсионеров",
+                        "content": "Пенсионерам предоставляется скидка 20% на любой тариф при предъявлении удостоверения.",
+                    },
+                },
+            },
+            service,
+        )
+
+        hit = handle_mcp_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {
+                    "name": "answer_with_citations",
+                    "arguments": {"question": "Есть ли скидка для пенсионеров на обучение?"},
+                },
+            },
+            service,
+        )
+        hit_payload = json.loads(hit["result"]["content"][0]["text"])
+        self.assertEqual(hit_payload["status"], "answered")
+        self.assertIn("20%", hit_payload["answer"])
 
 
 if __name__ == "__main__":
